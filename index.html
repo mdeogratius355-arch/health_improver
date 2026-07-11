@@ -1,0 +1,309 @@
+ <!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Health Awareness System</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: linear-gradient(rgba(0,80,120,.5),rgba(0,120,80,.5)), url("https://images.unsplash.com/photo-1505751172876-fa1923c5c528?auto=format&fit=crop&w=1200&q=80") center/cover fixed;
+    padding: 20px;
+}
+
+.container {
+    max-width: 800px;
+    margin: auto;
+    background: rgba(255,255,255,0.92); box-shadow:0 8px 25px rgba(0,0,0,.2);
+    padding: 20px;
+    border-radius: 10px;
+}
+
+input, button, textarea {
+    width: 100%;
+    padding: 10px;
+    margin-top: 10px;
+}
+
+button {
+    background: #0077ff;
+    color: white;
+    border: none;
+}
+
+button:hover {
+    background: #005fcc;
+}
+
+.hidden { display: none; }
+
+.result, .alerts, .card {
+    margin-top: 15px;
+    padding: 10px;
+    background: #e6f2ff;
+    border-radius: 5px;
+}
+
+.nav {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.nav button {
+    flex: 1;
+}
+
+.approveBtn {
+    background: green;
+}
+
+.rejectBtn {
+    background: red;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<div class="nav">
+<button onclick="showUser()">User</button>
+<button onclick="showAlerts()">Alerts</button>
+<button onclick="showHome()">Home</button><button onclick="showContributor()">Contributor</button><button onclick="showContact()">Contact Us</button>
+</div>
+
+
+<div id="homePage">
+<h2>Welcome to Health Awareness Platform</h2>
+<p><b>Our Message:</b> We believe that <i>"Prevention is better than cure."</i> Creating awareness helps communities stay healthy and safe.</p>
+<p>Learn about diseases, prevention methods, and improve community health.</p>
+</div>
+<!-- USER PAGE -->
+<div id="userPage">
+<h2>Health Checker</h2>
+
+<input type="text" id="symptoms" placeholder="e.g fever, headache"><label>Take/Upload a photo of how you feel:</label><input type="file" accept="image/*" capture="environment">
+<button onclick="checkDisease()">Check</button>
+
+<div id="result" class="result"></div>
+</div>
+
+<!-- ALERTS -->
+<div id="alertsPage" class="hidden">
+<h2>📢 Health Alerts</h2>
+<div id="alerts" class="alerts"></div>
+</div>
+
+<!-- CONTRIBUTOR PAGE -->
+<div id="contributorPage" class="hidden">
+<h2>Health Worker Submission</h2>
+
+<input type="text" id="c_name" placeholder="Disease Name">
+<input type="text" id="c_symptoms" placeholder="Symptoms (comma separated)">
+<textarea id="c_prevention" placeholder="Prevention"></textarea>
+<textarea id="c_treatment" placeholder="Treatment"></textarea>
+
+<button onclick="submitDisease()">Submit for Approval</button>
+
+<p id="c_msg"></p>
+</div>
+
+<!-- ADMIN PAGE -->
+<div id="adminPage" class="hidden">
+<h2>Admin Panel (Approval System)</h2>
+<div id="pendingList"></div>
+</div>
+
+
+<div id="contactPage" class="hidden">
+<h2>Contact Us</h2>
+<p>Email: mdeogratius355@gmail.com</p>
+<p>We welcome feedback and health information contributions.</p>
+</div>
+</div>
+
+<script>
+
+/* ======================
+   STORAGE
+====================== */
+
+let diseases = JSON.parse(localStorage.getItem("diseases")) || [
+{
+    name: "Malaria",
+    symptoms: ["fever", "headache", "vomiting"],
+    prevention: "Sleep under mosquito nets",
+    treatment: "Go to health center"
+}
+];
+
+let pending = JSON.parse(localStorage.getItem("pending")) || [];
+
+let symptomData = JSON.parse(localStorage.getItem("symptomData")) || [];
+
+/* ======================
+   LOCATION
+====================== */
+
+let userLocation = "Unknown";
+
+navigator.geolocation?.getCurrentPosition(
+pos => userLocation = pos.coords.latitude.toFixed(2)+","+pos.coords.longitude.toFixed(2)
+);
+
+/* ======================
+   SUBMIT (CONTRIBUTOR)
+====================== */
+
+function submitDisease() {
+    let data = {
+        name: document.getElementById("c_name").value,
+        symptoms: document.getElementById("c_symptoms").value.split(",").map(s=>s.trim()),
+        prevention: document.getElementById("c_prevention").value,
+        treatment: document.getElementById("c_treatment").value
+    };
+
+    pending.push(data);
+    localStorage.setItem("pending", JSON.stringify(pending));
+
+    document.getElementById("c_msg").innerText = "Submitted for admin approval!";
+}
+
+/* ======================
+   ADMIN APPROVAL SYSTEM
+====================== */
+
+function loadPending() {
+    let div = document.getElementById("pendingList");
+    div.innerHTML = "";
+
+    if (pending.length === 0) {
+        div.innerHTML = "<p>No pending submissions</p>";
+        return;
+    }
+
+    pending.forEach((p, index) => {
+        div.innerHTML += `
+        <div class="card">
+            <h3>${p.name}</h3>
+            <p><b>Symptoms:</b> ${p.symptoms.join(", ")}</p>
+            <p><b>Prevention:</b> ${p.prevention}</p>
+            <p><b>Treatment:</b> ${p.treatment}</p>
+
+            <button class="approveBtn" onclick="approve(${index})">Approve</button>
+            <button class="rejectBtn" onclick="reject(${index})">Reject</button>
+        </div>
+        `;
+    });
+}
+
+function approve(i) {
+    diseases.push(pending[i]);
+    localStorage.setItem("diseases", JSON.stringify(diseases));
+
+    pending.splice(i,1);
+    localStorage.setItem("pending", JSON.stringify(pending));
+
+    loadPending();
+}
+
+function reject(i) {
+    pending.splice(i,1);
+    localStorage.setItem("pending", JSON.stringify(pending));
+    loadPending();
+}
+
+/* ======================
+   CHECK DISEASE
+====================== */
+
+function checkDisease() {
+    let input = document.getElementById("symptoms").value.toLowerCase();
+    let userSymptoms = input.split(",");
+
+    let matches = [];
+
+    diseases.forEach(d => {
+        let match = d.symptoms.filter(s => userSymptoms.includes(s.trim())).length;
+        if (match > 0) matches.push(d);
+    });
+
+    let result = document.getElementById("result");
+
+    if (matches.length > 0) {
+        result.innerHTML = matches.map(m => `
+            <h3>${m.name}</h3>
+            <p><b>Prevention:</b> ${m.prevention}</p>
+            <p><b>Treatment:</b> ${m.treatment}</p>
+            <hr>
+        `).join("");
+    } else {
+        result.innerHTML = "No match found. Visit a doctor.";
+    }
+}
+
+/* ======================
+   ALERTS (SIMPLE)
+====================== */
+
+function showAlertsData() {
+    document.getElementById("alerts").innerHTML =
+        "<p>No real-time alerts yet (next Supabase upgrade)</p>";
+}
+
+/* ======================
+   PAGE SWITCHING
+====================== */
+
+function showHome(){hideAll();document.getElementById("homePage").classList.remove("hidden");}
+function showContact(){hideAll();document.getElementById("contactPage").classList.remove("hidden");}
+function showUser(){
+    hideAll();
+    document.getElementById("userPage").classList.remove("hidden");
+}
+
+function showAlerts(){
+    hideAll();
+    document.getElementById("alertsPage").classList.remove("hidden");
+    showAlertsData();
+}
+
+function showContributor(){
+    hideAll();
+    document.getElementById("contributorPage").classList.remove("hidden");
+}
+
+function showAdmin(){
+    hideAll();
+    document.getElementById("adminPage").classList.remove("hidden");
+    loadPending();
+}
+
+function hideAll(){
+    document.getElementById("homePage").classList.add("hidden");document.getElementById("contactPage").classList.add("hidden");document.getElementById("userPage").classList.add("hidden");
+    document.getElementById("alertsPage").classList.add("hidden");
+    document.getElementById("contributorPage").classList.add("hidden");
+    document.getElementById("adminPage").classList.add("hidden");
+}
+
+/* ======================
+   ADMIN LOGIN
+====================== */
+
+document.addEventListener("keydown", function(e){
+    if(e.ctrlKey && e.shiftKey && e.key === "A"){
+        let pass = prompt("Admin password:");
+        if(pass === "mysecret123"){
+            showAdmin();
+        } else {
+            alert("Wrong password");
+        }
+    }
+});
+
+</script>
+
+</body>
+</html>
